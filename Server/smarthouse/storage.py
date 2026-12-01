@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS states (
     received_at INTEGER NOT NULL,
     alarm       TEXT    NOT NULL,
     buzzer      INTEGER NOT NULL CHECK (buzzer IN (0, 1)),
-    red_led     INTEGER NOT NULL CHECK (red_led IN (0, 1)),
+    status_light TEXT   NOT NULL CHECK (status_light IN ('green', 'red')),
     streaming   INTEGER NOT NULL CHECK (streaming IN (0, 1))
 );
 CREATE TABLE IF NOT EXISTS measurements (
@@ -43,8 +43,8 @@ CREATE TABLE IF NOT EXISTS measurements (
     seq         INTEGER NOT NULL,
     temperature REAL    NOT NULL,
     humidity    REAL    NOT NULL,
-    pressure    REAL    NOT NULL,
-    gas         REAL    NOT NULL,
+    pressure_pa INTEGER NOT NULL,
+    gas_ohm     INTEGER NOT NULL,
     gas_valid   INTEGER NOT NULL CHECK (gas_valid IN (0, 1))
 );
 CREATE INDEX IF NOT EXISTS measurements_received_at ON measurements (received_at);
@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS durations (
     received_at INTEGER NOT NULL,
     since_ms    INTEGER NOT NULL,
     buzzer_ms   INTEGER NOT NULL,
-    red_led_ms  INTEGER NOT NULL,
+    light_green_ms INTEGER NOT NULL,
+    light_red_ms   INTEGER NOT NULL,
     camera_ms   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS durations_received_at ON durations (received_at);
@@ -62,7 +63,8 @@ CREATE TABLE IF NOT EXISTS events (
     received_at INTEGER NOT NULL,
     seq         INTEGER NOT NULL,
     type        TEXT    NOT NULL,
-    distance_cm REAL    NOT NULL
+    distance_cm REAL    NOT NULL,
+    plausible   INTEGER NOT NULL CHECK (plausible IN (0, 1))
 );
 CREATE TABLE IF NOT EXISTS commands (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -104,7 +106,7 @@ CREATE TABLE IF NOT EXISTS access_log (
 
 ALERT_TEMPERATURE_HIGH = "temperature_high"
 ALERT_TEMPERATURE_LOW = "temperature_low"
-ALERT_BOARD_OFFLINE = "board_offline"
+# A board disconnection is a normal state, never an alert (section 6.6).
 
 ACCESS_SUCCESS = "success"
 ACCESS_FAILURE = "failure"
@@ -170,6 +172,17 @@ class Storage:
             raise RuntimeError(
                 f"database schema v{version} is newer than this server (v{SCHEMA_VERSION})"
             )
+        # Schema v1 was changed in place for contracts v0.9 and v0.10 (no migration):
+        # a database created before that has the old columns.
+        required = {"measurements": "pressure_pa", "events": "plausible",
+                    "states": "status_light", "durations": "light_green_ms"}
+        for table, column in required.items():
+            columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+            if columns and column not in columns:
+                self.close()
+                raise RuntimeError(
+                    f"database {self.database_path} uses an old contract schema: delete it"
+                )
         with conn:
             conn.executescript(_SCHEMA)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -181,30 +194,35 @@ class Storage:
 
     def add_state(self, msg: StateMsg, at: int) -> int:
         return self._write(
-            "INSERT INTO states (received_at, alarm, buzzer, red_led, streaming)"
+            "INSERT INTO states (received_at, alarm, buzzer, status_light, streaming)"
             " VALUES (?, ?, ?, ?, ?)",
-            (at, msg.alarm.value, int(msg.buzzer), int(msg.red_led), int(msg.streaming)),
+            (at, msg.alarm.value, int(msg.buzzer), msg.status_light.name.lower(),
+             int(msg.streaming)),
         )
 
     def add_measurement(self, msg: MeasurementMsg, gas_valid: bool, at: int) -> int:
         return self._write(
             "INSERT INTO measurements"
-            " (received_at, seq, temperature, humidity, pressure, gas, gas_valid)"
+            " (received_at, seq, temperature, humidity, pressure_pa, gas_ohm, gas_valid)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (at, msg.seq, msg.temperature, msg.humidity, msg.pressure, msg.gas, int(gas_valid)),
+            (at, msg.seq, msg.temperature, msg.humidity, msg.pressure_pa, msg.gas_ohm,
+             int(gas_valid)),
         )
 
     def add_durations(self, msg: DurationsMsg, at: int) -> int:
         return self._write(
-            "INSERT INTO durations (received_at, since_ms, buzzer_ms, red_led_ms, camera_ms)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (at, msg.since_ms, msg.buzzer_ms, msg.red_led_ms, msg.camera_ms),
+            "INSERT INTO durations"
+            " (received_at, since_ms, buzzer_ms, light_green_ms, light_red_ms, camera_ms)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (at, msg.since_ms, msg.buzzer_ms, msg.light_green_ms, msg.light_red_ms,
+             msg.camera_ms),
         )
 
-    def add_event(self, msg: EventMsg, at: int) -> int:
+    def add_event(self, msg: EventMsg, plausible: bool, at: int) -> int:
         return self._write(
-            "INSERT INTO events (received_at, seq, type, distance_cm) VALUES (?, ?, ?, ?)",
-            (at, msg.seq, msg.type.value, msg.distance_cm),
+            "INSERT INTO events (received_at, seq, type, distance_cm, plausible)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (at, msg.seq, msg.type.value, msg.distance_cm, int(plausible)),
         )
 
     def create_command(self, word: str, sent_by: str, at: int) -> int:
@@ -290,6 +308,13 @@ class Storage:
             (alert_type,),
         )
 
+    def recent_alerts(self, limit: int = 20) -> list[sqlite3.Row]:
+        """Open alerts first, then the most recent ones."""
+        return self._rows(
+            "SELECT * FROM alerts ORDER BY ended_at IS NOT NULL, started_at DESC LIMIT ?",
+            (limit,),
+        )
+
     def open_alerts(self) -> list[sqlite3.Row]:
         return self._rows("SELECT * FROM alerts WHERE ended_at IS NULL ORDER BY started_at")
 
@@ -298,6 +323,14 @@ class Storage:
             "INSERT INTO access_log (at, address, result) VALUES (?, ?, ?)",
             (at, address, result),
         )
+
+    def failure_times(self, address: str, since: int) -> list[int]:
+        """Times of the failed logins from one address, oldest first."""
+        rows = self._rows(
+            "SELECT at FROM access_log WHERE address = ? AND result = ? AND at >= ? ORDER BY at",
+            (address, ACCESS_FAILURE, since),
+        )
+        return [row["at"] for row in rows]
 
     def failures_since(self, address: str, since: int) -> int:
         row = self._row(
