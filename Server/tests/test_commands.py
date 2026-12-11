@@ -22,7 +22,6 @@ from smarthouse.storage import DAY_MS, Storage
 T0 = 1_795_000_000_000
 USER = "admin-example"
 
-
 class CommandsTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -56,7 +55,6 @@ class CommandsTestCase(unittest.TestCase):
     def ack(self, command_id, word, result=c.AckResult.OK):
         self.router.handle(c.AckMsg(command_id, word, result), self.now)
 
-
 class SendTest(CommandsTestCase):
     def test_send_publishes_word_and_id(self):
         cid = self.commands.send(Command.REARM, USER)
@@ -68,7 +66,7 @@ class SendTest(CommandsTestCase):
         first = self.commands.send(Command.GET_IMAGES, USER)
         self.db.purge(T0 + 31 * DAY_MS, retention_days=30)
         self.db.close()
-        # Server restart: new Storage and CommandService on the same file.
+
         self.db = Storage(self.path)
         self.router = Router(self.db, self.state)
         service = CommandService(self.db, self.state, self.publish, lambda: self.now)
@@ -100,11 +98,10 @@ class SendTest(CommandsTestCase):
 
     def test_intrusion_choice_clears_notification(self):
         self.state.set_intrusion_pending(T0)
-        self.commands.send(Command.REARM, USER)   # not one of the three choices
+        self.commands.send(Command.REARM, USER)
         self.assertIsNotNone(self.state.snapshot().intrusion_pending_at)
         self.commands.send(Command.GET_IMAGES, USER)
         self.assertIsNone(self.state.snapshot().intrusion_pending_at)
-
 
 class AckTest(CommandsTestCase):
     def test_first_ack_only(self):
@@ -112,7 +109,7 @@ class AckTest(CommandsTestCase):
         self.now += 300
         self.ack(cid, "REARMER", c.AckResult.OK)
         self.now += 300
-        self.ack(cid, "REARMER", c.AckResult.REFUSED)   # duplicate (QoS 1)
+        self.ack(cid, "REARMER", c.AckResult.REFUSED)
         row = self.db.get_command(cid)
         self.assertEqual((row["result"], row["ack_at"]), ("ok", T0 + 300))
         self.assertEqual(command_status(row, self.now), CommandStatus.OK)
@@ -136,12 +133,11 @@ class AckTest(CommandsTestCase):
         timeout = config.COMMAND_ACK_TIMEOUT_S * 1000
         self.assertEqual(command_status(row, T0 + timeout - 1), CommandStatus.PENDING)
         self.assertEqual(command_status(row, T0 + timeout), CommandStatus.NO_RESPONSE)
-        self.assertEqual(len(self.published), 1)   # no automatic resend
-        # A late ack still counts.
+        self.assertEqual(len(self.published), 1)
+
         self.now = T0 + timeout + 5000
         self.ack(cid, "ALERTER")
         self.assertEqual(command_status(self.db.get_command(cid), self.now), CommandStatus.OK)
-
 
 class StreamLimitTest(CommandsTestCase):
     def test_stop_after_60_s(self):
@@ -153,15 +149,15 @@ class StreamLimitTest(CommandsTestCase):
         self.assertEqual(len(self.published), 1)
         self.assertTrue(self.published[0].startswith(b"ARRETER_DIFFUSION "))
         self.assertEqual(self.db.recent_commands()[0]["sent_by"], SERVER_SENDER)
-        # Sent once only while the same stream goes on.
+
         self.commands.check_stream(limit + 5000)
         self.assertEqual(len(self.published), 1)
 
     def test_timer_restarts_with_a_new_stream(self):
         self.set_state(Alarm.INTRUSION, streaming=True, at=T0)
-        self.set_state(Alarm.INTRUSION, streaming=True, at=T0 + 30_000)  # same stream
+        self.set_state(Alarm.INTRUSION, streaming=True, at=T0 + 30_000)
         self.set_state(Alarm.INTRUSION, streaming=False, at=T0 + 40_000)
-        self.set_state(Alarm.INTRUSION, streaming=True, at=T0 + 50_000)  # new stream
+        self.set_state(Alarm.INTRUSION, streaming=True, at=T0 + 50_000)
         self.commands.check_stream(T0 + 60_000)
         self.assertEqual(self.published, [])
         self.commands.check_stream(T0 + 110_000)
@@ -182,7 +178,6 @@ class StreamLimitTest(CommandsTestCase):
         self.commands.check_stream(T0 + 62_000)
         self.assertEqual(len(self.published), 1)
 
-
 class AvailableCommandsTest(unittest.TestCase):
     def snap(self, alarm, buzzer=False, online=True, broker=True):
         return Snapshot(broker_connected=broker, board_online=online, alarm=alarm, buzzer=buzzer)
@@ -195,13 +190,14 @@ class AvailableCommandsTest(unittest.TestCase):
         intrusion = available_commands(self.snap(Alarm.INTRUSION))
         self.assertTrue(intrusion[Command.ALERT] and intrusion[Command.REARM])
         alert = available_commands(self.snap(Alarm.ALERT, buzzer=True))
-        self.assertFalse(alert[Command.GET_IMAGES])   # refused while the buzzer sounds
-        self.assertFalse(alert[Command.ALERT])        # without effect
+        self.assertFalse(alert[Command.GET_IMAGES])
+        self.assertFalse(alert[Command.ALERT])
         self.assertTrue(alert[Command.REARM])
         self.assertTrue(available_commands(self.snap(Alarm.ALERT))[Command.GET_IMAGES])
 
     def test_stop_buzzer_needs_installed_buzzer(self):
-        self.assertFalse(available_commands(self.snap(Alarm.ALERT))[Command.STOP_BUZZER])
+        with mock.patch.object(config, "BUZZER_INSTALLED", False):
+            self.assertFalse(available_commands(self.snap(Alarm.ALERT))[Command.STOP_BUZZER])
         with mock.patch.object(config, "BUZZER_INSTALLED", True):
             self.assertTrue(available_commands(self.snap(Alarm.ALERT))[Command.STOP_BUZZER])
 
@@ -211,7 +207,6 @@ class AvailableCommandsTest(unittest.TestCase):
                      self.snap(None)):
             with self.subTest(snap=snap):
                 self.assertFalse(any(available_commands(snap).values()))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,20 +24,17 @@ SCRYPT_R = 8
 SCRYPT_P = 1
 SALT_BYTES = 16
 HASH_BYTES = 32
-# Limits when reading a stored hash (a tampered .env must not freeze the server).
+
 _MAX_N = 2 ** 20
 _MAX_R = 32
 _MAX_P = 16
-
 
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int, length: int) -> bytes:
     return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p,
                           maxmem=256 * 1024 * 1024, dklen=length)
 
-
 def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
-
 
 def hash_password(password: str) -> str:
     """Return the line to store in DASHBOARD_PASSWORD_HASH."""
@@ -46,7 +43,6 @@ def hash_password(password: str) -> str:
     salt = secrets.token_bytes(SALT_BYTES)
     digest = _scrypt(password, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P, HASH_BYTES)
     return f"{SCHEME}${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${_b64(salt)}${_b64(digest)}"
-
 
 def verify_password(password: str, stored: str) -> bool:
     """Check a password against a stored hash, in constant time.
@@ -67,7 +63,6 @@ def verify_password(password: str, stored: str) -> bool:
     digest = _scrypt(password, salt, n, r, p, len(expected))
     return hmac.compare_digest(digest, expected)
 
-
 def main() -> int:
     password = getpass.getpass("Mot de passe du dashboard : ")
     if not password:
@@ -78,7 +73,6 @@ def main() -> int:
         return 1
     print(f"DASHBOARD_PASSWORD_HASH={hash_password(password)}")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

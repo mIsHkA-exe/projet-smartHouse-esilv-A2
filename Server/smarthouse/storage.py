@@ -106,7 +106,6 @@ CREATE TABLE IF NOT EXISTS access_log (
 
 ALERT_TEMPERATURE_HIGH = "temperature_high"
 ALERT_TEMPERATURE_LOW = "temperature_low"
-# A board disconnection is a normal state, never an alert (section 6.6).
 
 ACCESS_SUCCESS = "success"
 ACCESS_FAILURE = "failure"
@@ -172,8 +171,7 @@ class Storage:
             raise RuntimeError(
                 f"database schema v{version} is newer than this server (v{SCHEMA_VERSION})"
             )
-        # Schema v1 was changed in place for contracts v0.9 and v0.10 (no migration):
-        # a database created before that has the old columns.
+
         required = {"measurements": "pressure_pa", "events": "plausible",
                     "states": "status_light", "durations": "light_green_ms"}
         for table, column in required.items():

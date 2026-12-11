@@ -13,10 +13,8 @@ from smarthouse.contract import Command
 from smarthouse.dashboard import view
 from smarthouse.energy import EnergyEstimate, ElementEnergy
 
-
 def utc_ms(*args) -> int:
     return int(datetime(*args, tzinfo=timezone.utc).timestamp() * 1000)
-
 
 class ParisTimeTest(unittest.TestCase):
     def test_winter_and_summer(self):
@@ -25,7 +23,7 @@ class ParisTimeTest(unittest.TestCase):
         self.assertEqual(view.format_datetime(utc_ms(2026, 11, 25, 23, 30)), "26/11 00:30")
 
     def test_summer_time_changes_2026(self):
-        # Last Sunday of March 2026: 29/03; of October 2026: 25/10 (01:00 UTC).
+
         self.assertEqual(view.format_time(utc_ms(2026, 3, 29, 0, 59)), "01:59")
         self.assertEqual(view.format_time(utc_ms(2026, 3, 29, 1, 0)), "03:00")
         self.assertEqual(view.format_time(utc_ms(2026, 10, 25, 0, 59)), "02:59")
@@ -36,7 +34,6 @@ class ParisTimeTest(unittest.TestCase):
         self.assertEqual(view._last_sunday(2026, 10), 25)
         self.assertEqual(view._last_sunday(2027, 3), 28)
         self.assertEqual(view._last_sunday(2026, 12), 27)
-
 
 class TextsTest(unittest.TestCase):
     NOW = utc_ms(2026, 11, 25, 10, 0)
@@ -58,9 +55,9 @@ class TextsTest(unittest.TestCase):
 
     def test_gas_warmup(self):
         self.assertEqual(view.gas_text(9500, 0, False),
-                         "Gaz : chauffe en cours (encore 10 min)")      # (40 - 0) x 15 s
+                         "Gaz : chauffe en cours (encore 10 min)")
         self.assertEqual(view.gas_text(15800, 39, False),
-                         "Gaz : chauffe en cours (encore 1 min)")       # 15 s left
+                         "Gaz : chauffe en cours (encore 1 min)")
 
     def test_stale_measurement(self):
         limit = config.STALE_MEASUREMENT_S * 1000
@@ -88,7 +85,6 @@ class TextsTest(unittest.TestCase):
         self.assertIn("Voyant, vert", view.energy_excluded_text(estimate))
         self.assertIn("Buzzer", view.energy_excluded_text(estimate))
 
-
 class ChartTest(unittest.TestCase):
     def test_downsample(self):
         start, end = 0, 30 * view.DAY_MS
@@ -107,7 +103,7 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(len(series["gas"]), 2)
         self.assertEqual(series["pressure"][0][1], 1000.0)
         self.assertEqual(series["gas"][0][1], 50.0)
-        # Paris time axis (winter: +1 h).
+
         self.assertEqual(series["temperature"][0][0], start + view.HOUR_MS)
 
     def test_temperature_band(self):
@@ -115,7 +111,6 @@ class ChartTest(unittest.TestCase):
         area = options["series"][0]["markArea"]["data"][0]
         self.assertEqual((area[0]["yAxis"], area[1]["yAxis"]), (18.0, 22.0))
         self.assertTrue(options["useUTC"])
-
 
 if __name__ == "__main__":
     unittest.main()

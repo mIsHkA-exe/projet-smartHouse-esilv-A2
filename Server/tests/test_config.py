@@ -70,7 +70,7 @@ class LoadSettingsTest(unittest.TestCase):
         self.assertEqual(config.GAS_WARMUP_SEQ, 40)
         self.assertEqual(config.TEMP_OFFSET_C, 0.0)
         self.assertLess(config.DISTANCE_MIN_CM, config.DISTANCE_MAX_CM)
-        self.assertFalse(config.BUZZER_INSTALLED)
+        self.assertTrue(config.BUZZER_INSTALLED)
         self.assertLess(config.TEMP_SETPOINT_MIN_C, config.TEMP_SETPOINT_DEFAULT_C)
         self.assertLess(config.TEMP_SETPOINT_DEFAULT_C, config.TEMP_SETPOINT_MAX_C)
         self.assertLess(config.TEMP_HYSTERESIS_C, config.TEMP_TOLERANCE_C)

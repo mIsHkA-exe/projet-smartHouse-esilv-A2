@@ -22,7 +22,6 @@ from . import config
 
 CONTRACT_VERSION = "0.10"
 
-# --- Topics (contract section 2) --------------------------------------
 ROOT = "smarthouse"
 TOPIC_CONNECTION = f"{ROOT}/carte/connexion"
 TOPIC_STATE = f"{ROOT}/carte/etat"
@@ -33,30 +32,24 @@ TOPIC_ACK = f"{ROOT}/carte/ack"
 TOPIC_IMAGE_ANNOUNCE = f"{ROOT}/carte/image/annonce"
 TOPIC_COMMAND = f"{ROOT}/serveur/commande"
 
-# The server subscribes to everything the board publishes.
 SUBSCRIPTION = f"{ROOT}/carte/#"
 SUBSCRIPTION_QOS = 1
-COMMAND_QOS = 1            # commands are NEVER retained (contract section 4)
+COMMAND_QOS = 1
 
 _IMAGE_CHUNK_RE = re.compile(rf"^{ROOT}/carte/image/(\d{{1,9}})/(\d{{1,4}})$")
 
-# --- Limits (contract section 3.7) ------------------------------------
 CHUNK_SIZE = 1024
-MAX_IMAGE_BYTES = 59_999                      # board refuses 0 or >= 60 000 bytes
+MAX_IMAGE_BYTES = 59_999
 MAX_CHUNKS = math.ceil(MAX_IMAGE_BYTES / CHUNK_SIZE)
-MAX_COMMAND_ID = 4_294_967_295                # unsigned long on the board
-
+MAX_COMMAND_ID = 4_294_967_295
 
 class ContractError(ValueError):
     """Message that does not follow the contract."""
 
-
-# --- Enumerations: English names, French wire values -----------------
 class Alarm(str, Enum):
     LATENT = "latent"
     INTRUSION = "intrusion"
     ALERT = "alerte"
-
 
 class StatusLight(str, Enum):
     """RGB status light (D45): steady green in latent, red blinking (1 Hz)
@@ -65,7 +58,6 @@ class StatusLight(str, Enum):
     GREEN = "vert"
     RED = "rouge"
 
-
 class Command(str, Enum):
     GET_IMAGES = "OBTENIR"
     STOP_STREAM = "ARRETER_DIFFUSION"
@@ -73,22 +65,17 @@ class Command(str, Enum):
     STOP_BUZZER = "STOP_BUZZER"
     REARM = "REARMER"
 
-
 class AckResult(str, Enum):
     OK = "ok"
     REFUSED = "refuse"
     UNKNOWN = "inconnu"
 
-
 class EventType(str, Enum):
     INTRUSION = "intrusion"
 
-
-# --- Decoded messages -------------------------------------------------
 @dataclass(frozen=True)
 class ConnectionMsg:
     online: bool
-
 
 @dataclass(frozen=True)
 class StateMsg:
@@ -97,24 +84,21 @@ class StateMsg:
     status_light: StatusLight
     streaming: bool
 
-
 @dataclass(frozen=True)
 class MeasurementMsg:
     seq: int
     temperature: float
     humidity: float
-    pressure_pa: int     # raw value, Pa (displayed in hPa)
-    gas_ohm: int         # raw value, Ohm (displayed in kOhm)
-
+    pressure_pa: int
+    gas_ohm: int
 
 @dataclass(frozen=True)
 class DurationsMsg:
     since_ms: int
     buzzer_ms: int
-    light_green_ms: int  # time in steady green
-    light_red_ms: int    # time in red BLINKING mode (lit half of it)
+    light_green_ms: int
+    light_red_ms: int
     camera_ms: int
-
 
 @dataclass(frozen=True)
 class EventMsg:
@@ -122,20 +106,17 @@ class EventMsg:
     type: EventType
     distance_cm: float
 
-
 @dataclass(frozen=True)
 class AckMsg:
-    id: int              # 0 = command without a valid id
-    command: str         # word as received by the board ("" if invalid)
+    id: int
+    command: str
     result: AckResult
-
 
 @dataclass(frozen=True)
 class ImageAnnounceMsg:
     image_num: int
-    sent_size: int       # bytes sent, JPEG + possible padding (contract v0.6)
+    sent_size: int
     chunks: int
-
 
 @dataclass(frozen=True)
 class ImageChunkMsg:
@@ -143,14 +124,11 @@ class ImageChunkMsg:
     index: int
     data: bytes
 
-
 BoardMessage = Union[
     ConnectionMsg, StateMsg, MeasurementMsg, DurationsMsg, EventMsg,
     AckMsg, ImageAnnounceMsg, ImageChunkMsg,
 ]
 
-
-# --- Field helpers ----------------------------------------------------
 def _json_object(payload: bytes) -> dict:
     try:
         obj = json.loads(payload.decode("utf-8"))
@@ -160,19 +138,16 @@ def _json_object(payload: bytes) -> dict:
         raise ContractError("JSON payload is not an object")
     return obj
 
-
 def _get(obj: dict, key: str) -> object:
     if key not in obj:
         raise ContractError(f"missing field {key!r}")
     return obj[key]
-
 
 def _bool(obj: dict, key: str) -> bool:
     value = _get(obj, key)
     if not isinstance(value, bool):
         raise ContractError(f"{key!r} must be true/false")
     return value
-
 
 def _int(obj: dict, key: str, minimum: int = 0, maximum: int | None = None) -> int:
     value = _get(obj, key)
@@ -181,7 +156,6 @@ def _int(obj: dict, key: str, minimum: int = 0, maximum: int | None = None) -> i
     if value < minimum or (maximum is not None and value > maximum):
         raise ContractError(f"{key!r} out of range: {value}")
     return value
-
 
 def _float(obj: dict, key: str, minimum: float | None = None,
            maximum: float | None = None) -> float:
@@ -195,7 +169,6 @@ def _float(obj: dict, key: str, minimum: float | None = None,
         raise ContractError(f"{key!r} out of range: {value}")
     return value
 
-
 def _enum(enum_cls: type[Enum], obj: dict, key: str) -> Enum:
     value = _get(obj, key)
     try:
@@ -203,25 +176,20 @@ def _enum(enum_cls: type[Enum], obj: dict, key: str) -> Enum:
     except ValueError as exc:
         raise ContractError(f"{key!r}: unknown value {value!r}") from exc
 
-
-# --- Parsers (French wire keys -> English fields) ---------------------
 def _parse_connection(obj: dict) -> ConnectionMsg:
     return ConnectionMsg(online=_bool(obj, "en_ligne"))
-
 
 def _parse_state(obj: dict) -> StateMsg:
     return StateMsg(
         alarm=_enum(Alarm, obj, "alarme"),
         buzzer=_bool(obj, "buzzer"),
-        # v0.10: "voyant" replaces "led_rouge" (a v0.9 message is rejected).
+
         status_light=_enum(StatusLight, obj, "voyant"),
         streaming=_bool(obj, "diffusion"),
     )
 
-
 def _parse_measurement(obj: dict) -> MeasurementMsg:
-    # v0.9: "pression_pa" and "gaz_ohm" are JSON integers. A v0.8 message
-    # ("pression" in hPa, "gaz" in kOhm) is rejected (missing field).
+
     return MeasurementMsg(
         seq=_int(obj, "seq"),
         temperature=_float(obj, "temperature",
@@ -231,17 +199,15 @@ def _parse_measurement(obj: dict) -> MeasurementMsg:
         gas_ohm=_int(obj, "gaz_ohm", minimum=config.GAS_MIN_OHM),
     )
 
-
 def _parse_durations(obj: dict) -> DurationsMsg:
     return DurationsMsg(
         since_ms=_int(obj, "depuis"),
         buzzer_ms=_int(obj, "buzzer"),
-        # v0.10: "voyant_vert" / "voyant_rouge" replace "led_rouge".
+
         light_green_ms=_int(obj, "voyant_vert"),
         light_red_ms=_int(obj, "voyant_rouge"),
         camera_ms=_int(obj, "camera"),
     )
-
 
 def _parse_event(obj: dict) -> EventMsg:
     return EventMsg(
@@ -249,7 +215,6 @@ def _parse_event(obj: dict) -> EventMsg:
         type=_enum(EventType, obj, "type"),
         distance_cm=_float(obj, "distance_cm"),
     )
-
 
 def _parse_ack(obj: dict) -> AckMsg:
     command = _get(obj, "cmd")
@@ -261,14 +226,12 @@ def _parse_ack(obj: dict) -> AckMsg:
         result=_enum(AckResult, obj, "resultat"),
     )
 
-
 def _parse_image_announce(obj: dict) -> ImageAnnounceMsg:
     sent_size = _int(obj, "taille", minimum=1, maximum=MAX_IMAGE_BYTES)
     chunks = _int(obj, "morceaux", minimum=1, maximum=MAX_CHUNKS)
     if chunks != math.ceil(sent_size / CHUNK_SIZE):
         raise ContractError(f"chunk count {chunks} does not match size {sent_size}")
     return ImageAnnounceMsg(image_num=_int(obj, "img", minimum=1), sent_size=sent_size, chunks=chunks)
-
 
 _JSON_PARSERS = {
     TOPIC_CONNECTION: _parse_connection,
@@ -279,7 +242,6 @@ _JSON_PARSERS = {
     TOPIC_ACK: _parse_ack,
     TOPIC_IMAGE_ANNOUNCE: _parse_image_announce,
 }
-
 
 def parse_board_message(topic: str, payload: bytes) -> BoardMessage:
     """Decode one message published by the board.
@@ -301,11 +263,9 @@ def parse_board_message(topic: str, payload: bytes) -> BoardMessage:
 
     raise ContractError(f"unknown topic: {topic}")
 
-
 def is_gas_valid(seq: int) -> bool:
     """Gas resistance is usable once the sensor has warmed up (section 3.3)."""
     return seq >= config.GAS_WARMUP_SEQ
-
 
 def is_distance_plausible(distance_cm: float) -> bool:
     """Server consistency check of an intrusion event (section 3.5).
@@ -314,7 +274,6 @@ def is_distance_plausible(distance_cm: float) -> bool:
     range is stored but marked not plausible (old sketch or forged message).
     """
     return config.DISTANCE_MIN_CM < distance_cm < config.DISTANCE_MAX_CM
-
 
 def format_command(command: Command, command_id: int) -> bytes:
     """Build a command payload: 'WORD ID' (contract section 4)."""

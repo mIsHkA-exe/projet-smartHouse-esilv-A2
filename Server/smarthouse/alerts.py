@@ -26,11 +26,9 @@ log = logging.getLogger(__name__)
 
 SETPOINT_STEP_C = 0.5
 
-
 def corrected_temperature(temperature: float) -> float:
     """Remove the self-heating bias of the BME680 (TO VERIFY)."""
     return temperature - config.TEMP_OFFSET_C
-
 
 def get_setpoint(storage: Storage) -> float:
     text = storage.get_setting(config.TEMP_SETPOINT_KEY)
@@ -42,14 +40,12 @@ def get_setpoint(storage: Storage) -> float:
         log.warning("invalid stored setpoint %r: default used", text)
         return config.TEMP_SETPOINT_DEFAULT_C
 
-
 def set_setpoint(storage: Storage, value: float, updated_by: str, at: int) -> float:
     """Store a new setpoint (raises ValueError if out of range or step)."""
     value = _check_setpoint(float(value))
     storage.set_setting(config.TEMP_SETPOINT_KEY, str(value), updated_by, at)
     log.info("temperature setpoint set to %.1f by %s", value, updated_by)
     return value
-
 
 def _check_setpoint(value: float) -> float:
     if not math.isfinite(value):
@@ -59,7 +55,6 @@ def _check_setpoint(value: float) -> float:
     if not (value / SETPOINT_STEP_C).is_integer():
         raise ValueError(f"setpoint is not a multiple of {SETPOINT_STEP_C}: {value}")
     return value
-
 
 class AlertService:
     def __init__(self, storage: Storage) -> None:

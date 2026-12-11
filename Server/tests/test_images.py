@@ -19,17 +19,14 @@ from smarthouse.state import SharedState
 from smarthouse.storage import DAY_MS, Storage
 
 T0 = 1_795_000_000_000
-KEY = Fernet.generate_key().decode()   # generated for the test, never a real key
+KEY = Fernet.generate_key().decode()
 
-# Fake JPEG: start marker, body, end marker, then padding of the board.
 JPEG = b"\xff\xd8" + bytes(range(256)) * 12 + b"PRIVATE" + b"\xff\xd9"
 SENT = JPEG + b"\x00" * 40
-
 
 def state_msg(alarm: c.Alarm) -> c.StateMsg:
     light = c.StatusLight.GREEN if alarm is c.Alarm.LATENT else c.StatusLight.RED
     return c.StateMsg(alarm, False, light, True)
-
 
 class ImagesTestCase(unittest.TestCase):
     def setUp(self):
@@ -64,18 +61,16 @@ class ImagesTestCase(unittest.TestCase):
     def kept_files(self) -> list[Path]:
         return sorted(self.images_dir.glob("*")) if self.images_dir.exists() else []
 
-
 class ExtractJpegTest(unittest.TestCase):
     def test_cut_after_first_end_marker(self):
         self.assertEqual(extract_jpeg(SENT), JPEG)
         self.assertEqual(extract_jpeg(b"\xff\xd8ab\xff\xd9cd\xff\xd9"), b"\xff\xd8ab\xff\xd9")
 
     def test_rejected(self):
-        self.assertIsNone(extract_jpeg(b"\x00" + SENT))         # no FF D8 at the start
-        self.assertIsNone(extract_jpeg(b"\xff\xd8abcdef"))      # no FF D9
+        self.assertIsNone(extract_jpeg(b"\x00" + SENT))
+        self.assertIsNone(extract_jpeg(b"\xff\xd8abcdef"))
         self.assertIsNone(extract_jpeg(b"\xff\xd9"))
         self.assertIsNone(extract_jpeg(b""))
-
 
 class ReassemblyTest(ImagesTestCase):
     def test_complete_image_shown_live(self):
@@ -99,7 +94,7 @@ class ReassemblyTest(ImagesTestCase):
         self.send(1, SENT, T0, skip=(2,))
         with self.assertLogs("smarthouse.images", "INFO"):
             self.images.check_timeouts(T0 + config.IMAGE_ABANDON_S * 1000)
-        # The late chunk can no longer complete the image.
+
         self.router.handle(c.ImageChunkMsg(1, 2, SENT[2048:3072]), T0 + 10_500)
         self.assertIsNone(self.images.live_image())
 
@@ -131,10 +126,9 @@ class ReassemblyTest(ImagesTestCase):
         self.assertEqual(self.kept_files(), [])
 
     def test_no_validation_by_size(self):
-        # Announced size includes padding: never compared with the JPEG size.
+
         self.send(1, SENT, T0)
         self.assertEqual(len(self.images.live_image().jpeg), len(JPEG))
-
 
 class KeepTest(ImagesTestCase):
     def test_latent_image_never_written(self):
@@ -156,7 +150,7 @@ class KeepTest(ImagesTestCase):
         self.assertEqual(row["file_path"], f"{T0 + 100 + 3}_3.enc")
         self.assertEqual((row["sent_size"], row["jpeg_size"]), (len(SENT), len(JPEG)))
         self.assertEqual(row["expires_at"], row["received_at"] + 7 * DAY_MS)
-        # Encrypted on disk: no JPEG in clear, decrypted only in memory.
+
         raw = (self.images_dir / row["file_path"]).read_bytes()
         self.assertNotIn(b"PRIVATE", raw)
         self.assertFalse(raw.startswith(b"\xff\xd8"))
@@ -167,7 +161,7 @@ class KeepTest(ImagesTestCase):
         self.set_alarm(c.Alarm.INTRUSION)
         with self.assertLogs("smarthouse.images", "INFO"):
             self.send(1, SENT, T0)
-            self.send(1, SENT, T0 + 60_000)   # image_num restarts at 1
+            self.send(1, SENT, T0 + 60_000)
         self.assertEqual(len(self.kept_files()), 2)
 
     def test_wrong_key_cannot_read(self):
@@ -210,7 +204,6 @@ class KeepTest(ImagesTestCase):
         with self.assertRaises(ConfigError) as ctx:
             ImageService(self.db, self.state, self.images_dir, "key-example")
         self.assertNotIn("key-example", str(ctx.exception))
-
 
 if __name__ == "__main__":
     unittest.main()

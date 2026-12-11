@@ -34,7 +34,6 @@ RECONNECT_MAX_DELAY_S = 30
 
 Listener = Callable[[BoardMessage, int], None]
 
-
 class Router:
     """Dispatch decoded board messages (called from the MQTT thread)."""
 
@@ -54,7 +53,7 @@ class Router:
             MeasurementMsg: self._measurement,
             DurationsMsg: self._durations,
             EventMsg: self._event,
-            # Acks and images are handled by commands.py and images.py.
+
             AckMsg: None,
             ImageAnnounceMsg: None,
             ImageChunkMsg: None,
@@ -64,13 +63,11 @@ class Router:
         for listener in self._listeners[type(msg)]:
             try:
                 listener(msg, at)
-            except Exception:  # one faulty module must not stop the others
+            except Exception:
                 log.exception("listener %s failed on %s", listener, type(msg).__name__)
 
-    # --- one method per message type -------------------------------------
     def _connection(self, msg: ConnectionMsg, at: int) -> None:
-        # Retained message: received again at each (re)connection of the
-        # server. Only a change is stored in the history.
+
         latest = self.storage.latest_connection()
         if latest is None or bool(latest["online"]) != msg.online:
             self.storage.add_connection(msg.online, at)
@@ -91,7 +88,7 @@ class Router:
         if self.state.note_seq(msg.seq, at):
             log.info("board restart detected (seq %s -> %s)", previous, msg.seq)
         elif previous is not None and msg.seq > previous + 1:
-            # QoS 0: lost measurements are expected, no alert.
+
             log.debug("measurements lost: seq %s -> %s", previous, msg.seq)
         self.storage.add_measurement(msg, contract.is_gas_valid(msg.seq), at)
 
@@ -107,10 +104,9 @@ class Router:
         if plausible:
             self.state.set_intrusion_pending(at)
         else:
-            # Stored and shown "douteux", without notification.
+
             log.warning("implausible intrusion event: distance %.1f cm (seq %s)",
                         msg.distance_cm, msg.seq)
-
 
 class MqttLink:
     """paho client of the server (account smarthouse-serveur)."""
@@ -131,7 +127,6 @@ class MqttLink:
         client.on_message = self._on_message
         self.client = client
 
-    # --- life cycle -------------------------------------------------------
     def start(self) -> None:
         """Connect in the background; paho retries until the broker answers."""
         self.client.connect_async(self.settings.mqtt_host, self.settings.mqtt_port,
@@ -147,7 +142,6 @@ class MqttLink:
     def connected(self) -> bool:
         return self.client.is_connected()
 
-    # --- publication (callable from any thread) -----------------------------
     def publish_command(self, payload: bytes) -> bool:
         """Publish one command (QoS 1, never retained).
 
@@ -160,7 +154,6 @@ class MqttLink:
                                    qos=contract.COMMAND_QOS, retain=False)
         return info.rc == mqtt.MQTT_ERR_SUCCESS
 
-    # --- paho callbacks (MQTT thread) -------------------------------------
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
         if reason_code.is_failure:
             log.warning("broker refused the connection: %s", reason_code)
@@ -183,5 +176,5 @@ class MqttLink:
             return
         try:
             self.router.handle(msg, at)
-        except Exception:  # an exception here would stop the paho thread
+        except Exception:
             log.exception("failed to handle a message on %s", message.topic)

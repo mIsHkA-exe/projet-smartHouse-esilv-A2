@@ -34,7 +34,6 @@ from smarthouse.storage import DAY_MS, Storage, now_ms
 
 log = logging.getLogger("smarthouse.main")
 
-
 @dataclass
 class Server:
     settings: Settings
@@ -46,7 +45,6 @@ class Server:
     commands: CommandService
     alerts: AlertService
     last_purge: int | None = field(default=None)
-
 
 def build_server(settings: Settings) -> Server:
     """Create and connect every module (nothing is started yet)."""
@@ -65,7 +63,6 @@ def build_server(settings: Settings) -> Server:
         service.register(router)
     return Server(settings, storage, state, router, link, images, commands, alerts)
 
-
 def purge(server: Server, now: int) -> None:
     """Retention: data 30 days, images 7 days (file first, then row).
 
@@ -76,21 +73,19 @@ def purge(server: Server, now: int) -> None:
     server.last_purge = now
     log.info("purge done: %s rows, %s images", sum(deleted.values()), images)
 
-
 def tick(server: Server, now: int) -> None:
     """Periodic work of the server (main thread, never the MQTT thread)."""
     for task in (server.images.check_timeouts, server.commands.check_stream):
         try:
             task(now)
-        except Exception:   # one failing task must not stop the others
+        except Exception:
             log.exception("periodic task %s failed", getattr(task, "__name__", task))
     if server.last_purge is None or now - server.last_purge >= DAY_MS:
         try:
             purge(server, now)
         except Exception:
             log.exception("purge failed")
-            server.last_purge = now   # retried tomorrow, not every second
-
+            server.last_purge = now
 
 def run_options(settings: Settings) -> dict:
     """Arguments of ui.run (HTTPS only with both certificate files)."""
@@ -100,7 +95,7 @@ def run_options(settings: Settings) -> dict:
         title="Smart House",
         language="fr",
         storage_secret=settings.storage_secret,
-        reload=False,          # one process: the MQTT thread must not be duplicated
+        reload=False,
         show=False,
         show_welcome_message=False,
     )
@@ -109,11 +104,9 @@ def run_options(settings: Settings) -> dict:
         options["ssl_keyfile"] = str(settings.https_keyfile)
     return options
 
-
 def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-
 
 def main() -> int:
     configure_logging()
@@ -121,16 +114,16 @@ def main() -> int:
         settings = config.load_settings()
         server = build_server(settings)
     except ConfigError as exc:
-        # The message names the missing variable, never its value.
+
         print(f"Configuration invalide : {exc}", file=sys.stderr)
         return 1
-    log.info("starting with %r", settings)   # Settings.__repr__ hides the secrets
+    log.info("starting with %r", settings)
 
     from nicegui import app, ui
     from smarthouse.dashboard import Services, setup
 
     setup(Services(settings, server.storage, server.state, server.commands, server.images))
-    purge(server, now_ms())                              # at start-up
+    purge(server, now_ms())
     app.on_startup(server.link.start)
     app.on_shutdown(server.link.stop)
     app.timer(config.TICK_S, lambda: tick(server, now_ms()))
@@ -142,7 +135,6 @@ def main() -> int:
                     "(phase 1 of the E6 demonstration only)")
     ui.run(**run_options(settings))
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
