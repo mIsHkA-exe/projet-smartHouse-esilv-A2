@@ -2,9 +2,9 @@
 
 Firmware de la carte et croquis de test des composants.
 
-> **Version :** v2 — 28/11/2026 · **Responsable :** discussion `Electronics`
+> **Version :** v3 — 11/12/2026 · **Responsable :** discussion `Electronics`
 > Toute modification du brochage doit être signalée : la discussion `NetSec` en dépend.
-> `smart_house/pins.h` est la **référence unique** du brochage.
+> Le brochage est défini en tête de `smart_house/smart_house.ino`, qui en est la **référence unique**.
 
 ---
 
@@ -22,9 +22,22 @@ Firmware de la carte et croquis de test des composants.
 
 Alimentation : **port USB-C du PC uniquement**, aucune alimentation externe.
 
-Une cellule solaire Nedis SOLCH10WT est présente sur la maquette mais **n'est pas raccordée** : 3 W pour un besoin pouvant atteindre 640 mA, sans stockage, et en intérieur. Le dimensionnement est détaillé au § 1 de `smart_house/pins.h`.
+Une cellule solaire Nedis SOLCH10WT est présente sur la maquette mais **n'est pas raccordée** : 3 W pour un besoin pouvant atteindre 640 mA, sans stockage, et en intérieur.
 
 **Retirés du projet** : servomoteur FS90 (D32), LED rouge simple, bouton poussoir (D29).
+
+### Brochage
+
+| Broche | Usage |
+|---|---|
+| D2 | Buzzer, via le L293D (entrée `1A`) |
+| D3 / D5 | LED RGB rouge / vert, 1 kΩ chacune |
+| D7 / D8 | HC-SR04 `TRIG` / `ECHO` |
+| D10 | Caméra `CS` |
+| D11 / D12 / D13 | Caméra `MOSI` / `MISO` / `SCK` |
+| A4 / A5 | Bus I²C partagé : BME680 (`0x77`) et caméra (`0x3C`) |
+
+Schémas de câblage : `docs/schemas/`.
 
 ---
 
@@ -57,6 +70,8 @@ L'IDE propose d'installer les deux dépendances automatiquement : accepter.
 ### 2.3 Bibliothèque ArduCAM — installation manuelle et correctifs
 
 La bibliothèque ArduCAM n'est pas dans le gestionnaire, **et elle ne prend pas en charge l'architecture Renesas de la UNO R4**. Deux correctifs sont nécessaires.
+
+> ✅ **Croquis principal :** `smart_house/src/ArduCAM/` contient une copie de la bibliothèque **déjà corrigée et configurée** pour la R4 et la Mini 5MP Plus. Rien à installer pour `smart_house.ino`. L'installation manuelle ci-dessous ne concerne que les croquis de test.
 
 > ⚠️ Ces correctifs sont appliqués dans votre dossier `libraries/`, **hors de ce dépôt**. Une mise à jour de la bibliothèque les écrase : il faut alors les réappliquer.
 
@@ -120,8 +135,9 @@ Toutes les autres lignes de cette étape, y compris `ARDUCAM_SHIELD_V2`, doivent
 | Chemin | Rôle |
 |---|---|
 | `smart_house/smart_house.ino` | Croquis principal, boucle non bloquante |
-| `smart_house/pins.h` | **Brochage et contraintes matérielles.** Propriété d'`Electronics` |
+| `smart_house/src/ArduCAM/` | Bibliothèque ArduCAM corrigée pour la R4 (licence d'origine conservée) |
 | `smart_house/arduino_secrets.h.example` | Modèle des identifiants, sans valeurs réelles |
+| `smart_house/arduino_ca.h` | Certificat de l'autorité de l'équipe, généré par Docker (`docker/certs/`). **Non commité** |
 | `wiring_test/` | **Vérification du câblage du montage final.** Le plus utile au quotidien |
 | `bme680_test/` | Test du capteur d'ambiance : scan I²C et lecture des 4 grandeurs |
 | `arducam_test/` | Test des bus SPI et I²C de la caméra, sans capture |
@@ -162,6 +178,8 @@ Le script n'utilise que la bibliothèque standard de Python. Il ne garde que ce 
 ## 5. Identifiants
 
 **Aucun identifiant réel ne doit figurer dans ce dépôt.** Les valeurs réelles vont dans `smart_house/arduino_secrets.h`, qui est listé dans `.gitignore` et n'est jamais commité. Seul `arduino_secrets.h.example` est publié.
+
+Avant de téléverser `smart_house.ino` : copier `docker/certs/arduino_ca.h` dans `smart_house/`, et renseigner dans `arduino_secrets.h` le Wi-Fi, l'IP du PC (`SECRET_BROKER`) et le mot de passe `MQTT_CARTE_PASS` défini dans `docker/.env`.
 
 Un secret poussé une fois reste dans l'historique Git, même après suppression.
 
@@ -222,9 +240,9 @@ L'ordre de traitement est imposé :
 
 La butée basse se répète à l'identique, donc son écart vaut `0,0 cm` : sans l'étape 1 elle passe tous les filtres statistiques et déclenche une fausse intrusion.
 
-### LED RGB : toujours `analogWrite()`
+### LED RGB : ne jamais mélanger `analogWrite()` et `digitalWrite()`
 
-Sur le cœur Renesas, une `digitalWrite()` après une `analogWrite()` sur la même broche peut rester sans effet. Pour la LED RGB, utiliser exclusivement `analogWrite()`.
+Sur le cœur Renesas, une `digitalWrite()` après une `analogWrite()` sur la même broche peut rester sans effet. Le firmware pilote la LED RGB **uniquement en `digitalWrite()`** : garder une seule de ces deux fonctions par broche.
 
 ---
 
