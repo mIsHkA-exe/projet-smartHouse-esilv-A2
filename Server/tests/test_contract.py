@@ -7,13 +7,11 @@ import unittest
 
 from smarthouse import contract as c
 
-
 def measurement(**changes):
     """Valid v0.10 measurement payload, with some fields replaced (JSON text)."""
     fields = {"seq": "1", "temperature": "21.4", "humidite": "45.2",
               "pression_pa": "100464", "gaz_ohm": "92250", **changes}
     return ("{" + ", ".join(f'"{k}": {v}' for k, v in fields.items()) + "}").encode()
-
 
 class ParseBoardMessageTest(unittest.TestCase):
     def test_connection(self):
@@ -31,7 +29,7 @@ class ParseBoardMessageTest(unittest.TestCase):
                          c.StatusLight.GREEN)
 
     def test_state_v07_field_is_ignored(self):
-        # led_temp was removed in v0.8: an extra key must not break parsing.
+
         payload = (b'{"alarme": "latent", "buzzer": false, "voyant": "vert",'
                    b' "diffusion": false, "led_temp": "verte"}')
         self.assertEqual(c.parse_board_message(c.TOPIC_STATE, payload).alarm, c.Alarm.LATENT)
@@ -45,7 +43,7 @@ class ParseBoardMessageTest(unittest.TestCase):
         self.assertIsInstance(msg.gas_ohm, int)
 
     def test_measurements_range_limits(self):
-        # Bounds of section 3.3 are accepted.
+
         for temp, hum, pres, gas in ((-40, 0, 30000, 1), (85, 100, 110000, 10**7)):
             payload = (f'{{"seq": 1, "temperature": {temp}, "humidite": {hum},'
                        f' "pression_pa": {pres}, "gaz_ohm": {gas}}}').encode()
@@ -77,7 +75,7 @@ class ParseBoardMessageTest(unittest.TestCase):
         msg = c.parse_board_message(c.TOPIC_IMAGE_ANNOUNCE,
                                     b'{"img": 3, "taille": 7412, "morceaux": 8}')
         self.assertEqual(msg, c.ImageAnnounceMsg(3, 7412, 8))
-        # Final assembly: 3 128 to 3 192 bytes -> 4 chunks.
+
         msg = c.parse_board_message(c.TOPIC_IMAGE_ANNOUNCE,
                                     b'{"img": 1, "taille": 3192, "morceaux": 4}')
         self.assertEqual(msg.chunks, 4)
@@ -85,7 +83,6 @@ class ParseBoardMessageTest(unittest.TestCase):
     def test_image_chunk(self):
         msg = c.parse_board_message("smarthouse/carte/image/3/7", b"\xff" * 244)
         self.assertEqual((msg.image_num, msg.index, len(msg.data)), (3, 7, 244))
-
 
 class RejectTest(unittest.TestCase):
     """Invalid messages raise ContractError (they are ignored, never stored)."""
@@ -120,13 +117,13 @@ class RejectTest(unittest.TestCase):
                             b'{"seq": 1, "temperature": NaN, "humidite": 1, "pression_pa": 100000, "gaz_ohm": 1}')
 
     def test_v08_measurement_rejected(self):
-        # v0.8 keys ("pression" in hPa, "gaz" in kOhm): missing field.
+
         self.assertRejected(c.TOPIC_MEASUREMENTS,
                             b'{"seq": 1, "temperature": 21.4, "humidite": 45.2,'
                             b' "pression": 1013.2, "gaz": 12}')
 
     def test_v09_state_and_durations_rejected(self):
-        # v0.9 "led_rouge" replaced by "voyant" (v0.10): missing field.
+
         self.assertRejected(c.TOPIC_STATE, b'{"alarme": "latent", "buzzer": false,'
                                            b' "led_rouge": false, "diffusion": false}')
         self.assertRejected(c.TOPIC_DURATIONS, b'{"depuis": 1000, "buzzer": 0,'
@@ -173,7 +170,6 @@ class RejectTest(unittest.TestCase):
         self.assertRejected("smarthouse/carte/image/0/0", b"x")
         self.assertRejected("smarthouse/carte/image/abc/0", b"x")
 
-
 class ServerRulesTest(unittest.TestCase):
     def test_gas_warmup(self):
         self.assertFalse(c.is_gas_valid(0))
@@ -186,7 +182,6 @@ class ServerRulesTest(unittest.TestCase):
         for distance in (3.7, 4.0, 385.0, 390.0):
             with self.subTest(distance=distance):
                 self.assertFalse(c.is_distance_plausible(distance))
-
 
 class FormatCommandTest(unittest.TestCase):
     def test_words(self):
@@ -201,7 +196,6 @@ class FormatCommandTest(unittest.TestCase):
             c.format_command(c.Command.ALERT, 2**32)
         with self.assertRaises(c.ContractError):
             c.format_command("REARMER", 1)
-
 
 if __name__ == "__main__":
     unittest.main()

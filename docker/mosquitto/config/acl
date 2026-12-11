@@ -1,0 +1,7 @@
+user smarthouse-carte
+topic write smarthouse/carte/#
+topic read smarthouse/serveur/commande
+
+user smarthouse-serveur
+topic write smarthouse/serveur/#
+topic read smarthouse/carte/#

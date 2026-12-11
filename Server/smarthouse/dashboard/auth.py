@@ -26,17 +26,14 @@ from ..storage import ACCESS_BLOCKED, ACCESS_FAILURE, ACCESS_SUCCESS, Storage
 
 log = logging.getLogger(__name__)
 
-# Keys of the session (NiceGUI app.storage.user, kept on the server).
 SESSION_USER = "user"
 SESSION_LOGIN_AT = "login_at"
 SESSION_LAST_SEEN = "last_seen"
-
 
 class LoginResult(Enum):
     SUCCESS = ACCESS_SUCCESS
     FAILURE = ACCESS_FAILURE
     BLOCKED = ACCESS_BLOCKED
-
 
 class Authenticator:
     def __init__(self, storage: Storage, username: str, password_hash: str) -> None:
@@ -49,8 +46,7 @@ class Authenticator:
         block = config.LOGIN_BLOCK_S * 1000
         count = config.LOGIN_MAX_FAILURES
         times = self.storage.failure_times(address, now - window - block)
-        # Blocked if some failure completed a series of `count` failures in
-        # the window, and happened less than `block` ago.
+
         for i in range(count - 1, len(times)):
             if times[i] - times[i - count + 1] <= window and now - times[i] < block:
                 return True
@@ -65,22 +61,18 @@ class Authenticator:
             password_ok = verify_password(password, self._password_hash)
             result = LoginResult.SUCCESS if name_ok and password_ok else LoginResult.FAILURE
         self.storage.log_access(address, result.value, now)
-        # Never log the name typed, the password or the hash.
+
         log.info("dashboard login from %s: %s", address, result.value)
         return result
 
-
-# --- sessions --------------------------------------------------------------
 def open_session(session: MutableMapping, username: str, now: int) -> None:
     session.clear()
     session[SESSION_USER] = username
     session[SESSION_LOGIN_AT] = now
     session[SESSION_LAST_SEEN] = now
 
-
 def close_session(session: MutableMapping) -> None:
     session.clear()
-
 
 def session_user(session: MutableMapping, now: int) -> str | None:
     """Name of the logged-in user, or None if the session is not valid."""
@@ -94,7 +86,6 @@ def session_user(session: MutableMapping, now: int) -> str | None:
     if now - last_seen >= config.SESSION_IDLE_S * 1000:
         return None
     return user
-
 
 def touch_session(session: MutableMapping, now: int) -> None:
     """Record a user action (resets the inactivity delay)."""

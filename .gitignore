@@ -12,3 +12,7 @@ Thumbs.db
 
 Server/data/
 Server/.nicegui/
+Arduino/smart_house/arduino_ca.h
+docker/certs/*
+!docker/certs/.gitkeep
+docker/*-log.txt

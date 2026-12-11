@@ -1,0 +1,56 @@
+services:
+  init:
+    image: eclipse-mosquitto:2
+    entrypoint: ["sh", "/init/init.sh"]
+    env_file: .env
+    volumes:
+      - ./init:/init:ro
+      - ./certs:/certs
+      - mosq_auth:/auth
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    ports:
+      - "8883:8883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./certs:/mosquitto/certs:ro
+      - mosq_auth:/mosquitto/auth
+      - mosq_data:/mosquitto/data
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  serveur:
+    build:
+      context: ../Server
+      dockerfile_inline: |
+        FROM python:3.14-slim
+        WORKDIR /app
+        COPY requirements.txt /tmp/requirements.txt
+        RUN pip install --no-cache-dir -r /tmp/requirements.txt tzdata
+    container_name: serveur
+    working_dir: /app
+    command: ["python", "-u", "main.py"]
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      HTTPS_CERTFILE: /certs/dashboard.crt
+      HTTPS_KEYFILE: /certs/dashboard.key
+      TZ: Europe/Paris
+    volumes:
+      - ../Server:/app
+      - ./certs:/certs:ro
+      - ./tools:/tools:ro
+    ports:
+      - "8443:8443"
+    depends_on:
+      mosquitto:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  mosq_auth:
+  mosq_data:

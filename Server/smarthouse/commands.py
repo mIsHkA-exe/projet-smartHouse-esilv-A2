@@ -31,9 +31,8 @@ from .storage import Storage
 
 log = logging.getLogger(__name__)
 
-SERVER_SENDER = "server"          # sent_by of the automatic stream stop
-RESULT_NOT_SENT = "not_sent"      # publication failed (broker lost meanwhile)
-
+SERVER_SENDER = "server"
+RESULT_NOT_SENT = "not_sent"
 
 class Unavailable(str, Enum):
     """Why a command cannot be sent now."""
@@ -41,23 +40,20 @@ class Unavailable(str, Enum):
     BOARD_OFFLINE = "board_offline"
     BROKER_DISCONNECTED = "broker_disconnected"
 
-
 class CommandUnavailable(RuntimeError):
     def __init__(self, reason: Unavailable) -> None:
         super().__init__(reason.value)
         self.reason = reason
 
-
 class CommandStatus(str, Enum):
     """What the dashboard shows for one command."""
 
-    PENDING = "pending"            # sent, waiting for the ack
-    NO_RESPONSE = "no_response"    # no ack after COMMAND_ACK_TIMEOUT_S
+    PENDING = "pending"
+    NO_RESPONSE = "no_response"
     NOT_SENT = "not_sent"
     OK = "ok"
     REFUSED = "refused"
     UNKNOWN = "unknown"
-
 
 _ACK_STATUS = {
     contract.AckResult.OK.value: CommandStatus.OK,
@@ -66,9 +62,7 @@ _ACK_STATUS = {
     RESULT_NOT_SENT: CommandStatus.NOT_SENT,
 }
 
-# Commands that answer the intrusion notification (section 6.4).
 _INTRUSION_CHOICES = (Command.GET_IMAGES, Command.STOP_STREAM, Command.ALERT)
-
 
 def command_status(row, now: int) -> CommandStatus:
     """Status of one row of the commands table."""
@@ -78,14 +72,12 @@ def command_status(row, now: int) -> CommandStatus:
         return CommandStatus.NO_RESPONSE
     return CommandStatus.PENDING
 
-
 def unavailable_reason(snap: Snapshot) -> Unavailable | None:
     if not snap.broker_connected:
         return Unavailable.BROKER_DISCONNECTED
     if not snap.board_online:
         return Unavailable.BOARD_OFFLINE
     return None
-
 
 def available_commands(snap: Snapshot) -> dict[Command, bool]:
     """Buttons to enable, per the table of section 4.3.
@@ -106,13 +98,12 @@ def available_commands(snap: Snapshot) -> dict[Command, bool]:
         Command.REARM: alarm is not Alarm.LATENT,
     }
 
-
 class CommandService:
     def __init__(self, storage: Storage, state: SharedState,
                  publish: Callable[[bytes], bool], clock: Callable[[], int]) -> None:
         self.storage = storage
         self.state = state
-        self._publish = publish          # MqttLink.publish_command
+        self._publish = publish
         self._clock = clock
         self._lock = threading.Lock()
         self._streaming_since: int | None = None
@@ -122,7 +113,6 @@ class CommandService:
         router.add_listener(AckMsg, self.on_ack)
         router.add_listener(StateMsg, self.on_state)
 
-    # --- sending (dashboard or timers) ----------------------------------------
     def send(self, command: Command, sent_by: str) -> int:
         """Send one command and return its id.
 
@@ -144,7 +134,6 @@ class CommandService:
             self.state.clear_intrusion_pending()
         return command_id
 
-    # --- acknowledgements (MQTT thread) ---------------------------------------
     def on_ack(self, msg: AckMsg, at: int) -> None:
         if msg.id == 0:
             log.warning("ack without a valid id: cmd %r, result %s", msg.command, msg.result.value)
@@ -159,7 +148,6 @@ class CommandService:
         else:
             log.debug("duplicate ack for command %s ignored", msg.id)
 
-    # --- streaming limit -------------------------------------------------------
     def on_state(self, msg: StateMsg, at: int) -> None:
         with self._lock:
             if not msg.streaming:
@@ -181,4 +169,4 @@ class CommandService:
         except CommandUnavailable as exc:
             log.warning("automatic stream stop not sent: %s", exc.reason.value)
             with self._lock:
-                self._stream_stop_sent = False   # retry at the next check
+                self._stream_stop_sent = False

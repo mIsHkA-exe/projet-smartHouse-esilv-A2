@@ -19,7 +19,6 @@ from smarthouse.storage import Storage
 
 T0 = 1_795_000_000_000
 
-
 class StorageTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -30,11 +29,10 @@ class StorageTestCase(unittest.TestCase):
         self.db.close()
         self.tmp.cleanup()
 
-
 class AlertTest(StorageTestCase):
     def setUp(self):
         super().setUp()
-        # Alerts log a warning when they open: keep the test output clean.
+
         self.enterContext(mock.patch.object(alerts.log, "handlers", [logging.NullHandler()]))
         self.enterContext(mock.patch.object(alerts.log, "propagate", False))
         self.router = Router(self.db, SharedState())
@@ -51,13 +49,13 @@ class AlertTest(StorageTestCase):
         return self.db.current_alert(alert_type) is not None
 
     def test_high_exact_thresholds(self):
-        self.measure(22.0)                 # S + 2: not above
+        self.measure(22.0)
         self.assertFalse(self.is_open(HIGH))
         self.measure(22.1)
         self.assertTrue(self.is_open(HIGH))
-        self.measure(21.6)                 # inside the hysteresis: stays open
+        self.measure(21.6)
         self.assertTrue(self.is_open(HIGH))
-        self.measure(21.5)                 # S + 1.5: closes
+        self.measure(21.5)
         self.assertFalse(self.is_open(HIGH))
 
     def test_low_exact_thresholds(self):
@@ -81,8 +79,8 @@ class AlertTest(StorageTestCase):
         self.measure(23.0)
         self.assertTrue(self.is_open(HIGH))
         alerts.set_setpoint(self.db, 22.0, "admin-example", self.at)
-        self.assertTrue(self.is_open(HIGH))           # nothing until the next measure
-        self.measure(23.0)                            # 23 <= 22 + 1.5: closes
+        self.assertTrue(self.is_open(HIGH))
+        self.measure(23.0)
         self.assertFalse(self.is_open(HIGH))
         self.assertEqual(self.db._row("SELECT updated_by FROM settings")[0], "admin-example")
 
@@ -95,7 +93,7 @@ class AlertTest(StorageTestCase):
 
     def test_temperature_offset(self):
         with mock.patch.object(config, "TEMP_OFFSET_C", 2.0):
-            self.measure(24.0)            # corrected: 22.0, not above S + 2
+            self.measure(24.0)
             self.assertFalse(self.is_open(HIGH))
             self.measure(24.1)
             self.assertTrue(self.is_open(HIGH))
@@ -113,7 +111,6 @@ class AlertTest(StorageTestCase):
         self.db.set_setting(config.TEMP_SETPOINT_KEY, "chaud", "admin-example", T0)
         with self.assertLogs("smarthouse.alerts", "WARNING"):
             self.assertEqual(alerts.get_setpoint(self.db), config.TEMP_SETPOINT_DEFAULT_C)
-
 
 if __name__ == "__main__":
     unittest.main()

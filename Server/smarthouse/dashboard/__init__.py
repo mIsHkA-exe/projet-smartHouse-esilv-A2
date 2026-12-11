@@ -15,7 +15,6 @@ from ..images import ImageService
 from ..state import SharedState
 from ..storage import Storage
 
-
 @dataclass(frozen=True)
 class Services:
     """Everything the pages need, built by main.py."""
@@ -26,8 +25,7 @@ class Services:
     commands: CommandService
     images: ImageService
 
-
 def setup(services: Services) -> None:
     """Register the pages (call before ui.run)."""
-    from .pages import register_pages   # imports NiceGUI only when needed
+    from .pages import register_pages
     register_pages(services)

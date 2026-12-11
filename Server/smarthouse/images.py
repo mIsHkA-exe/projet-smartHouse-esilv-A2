@@ -34,7 +34,6 @@ JPEG_START = b"\xff\xd8"
 JPEG_END = b"\xff\xd9"
 KEPT_ALARMS = (Alarm.INTRUSION, Alarm.ALERT)
 
-
 def extract_jpeg(data: bytes) -> bytes | None:
     """Return the JPEG cut after the first FF D9, or None if invalid."""
     if not data.startswith(JPEG_START):
@@ -44,7 +43,6 @@ def extract_jpeg(data: bytes) -> bytes | None:
         return None
     return data[: end + len(JPEG_END)]
 
-
 @dataclass
 class _Pending:
     image_num: int
@@ -53,7 +51,6 @@ class _Pending:
     announced_at: int
     parts: dict[int, bytes] = field(default_factory=dict)
 
-
 @dataclass(frozen=True)
 class LiveImage:
     """Last accepted image, for the live view of the dashboard."""
@@ -61,7 +58,6 @@ class LiveImage:
     image_num: int
     received_at: int
     jpeg: bytes
-
 
 class ImageService:
     """Called by the MQTT thread (messages) and the main thread (timers)."""
@@ -74,7 +70,7 @@ class ImageService:
         try:
             self._fernet = Fernet(image_key)
         except (ValueError, TypeError) as exc:
-            # Never put the key itself in the message.
+
             raise ConfigError("IMAGE_KEY is not a valid Fernet key") from exc
         self._lock = threading.Lock()
         self._pending: _Pending | None = None
@@ -84,7 +80,6 @@ class ImageService:
         router.add_listener(ImageAnnounceMsg, self.on_announce)
         router.add_listener(ImageChunkMsg, self.on_chunk)
 
-    # --- reception (MQTT thread) -------------------------------------------
     def on_announce(self, msg: ImageAnnounceMsg, at: int) -> None:
         with self._lock:
             if self._pending is not None:
@@ -106,10 +101,9 @@ class ImageService:
             if len(pending.parts) < pending.chunks:
                 return
             self._pending = None
-        # Complete: outside the lock (encryption and disk write).
+
         self._complete(pending, at)
 
-    # --- timers (main thread) ---------------------------------------------
     def check_timeouts(self, now: int) -> None:
         """Abandon the image in progress if its announce is too old."""
         with self._lock:
@@ -126,7 +120,6 @@ class ImageService:
         log.info("image %s abandoned (%s): %s/%s chunks received",
                  pending.image_num, reason, len(pending.parts), pending.chunks)
 
-    # --- complete image ---------------------------------------------------
     def _complete(self, pending: _Pending, at: int) -> None:
         data = b"".join(pending.parts[i] for i in range(pending.chunks))
         jpeg = extract_jpeg(data)
@@ -140,8 +133,7 @@ class ImageService:
             self._keep(pending, jpeg, at)
 
     def _keep(self, pending: _Pending, jpeg: bytes, at: int) -> None:
-        # image_num restarts at 1 after a board restart: the name also
-        # carries the reception time.
+
         name = f"{at}_{pending.image_num}.enc"
         self.images_dir.mkdir(parents=True, exist_ok=True)
         path = self.images_dir / name
@@ -152,14 +144,13 @@ class ImageService:
                                at + config.IMAGE_RETENTION_DAYS * DAY_MS)
         log.info("image %s kept (encrypted, %s bytes)", pending.image_num, len(jpeg))
 
-    # --- dashboard (any thread) -------------------------------------------
     def live_image(self) -> LiveImage | None:
         with self._lock:
             return self._live
 
     def read_kept_image(self, file_path: str) -> bytes | None:
         """Decrypt a kept image in memory (never written in clear)."""
-        path = self.images_dir / Path(file_path).name   # no path from outside images_dir
+        path = self.images_dir / Path(file_path).name
         try:
             return self._fernet.decrypt(path.read_bytes())
         except FileNotFoundError:
@@ -168,7 +159,6 @@ class ImageService:
             log.warning("kept image unreadable (wrong IMAGE_KEY?): %s", path.name)
         return None
 
-    # --- retention --------------------------------------------------------
     def purge(self, now: int) -> int:
         """Delete expired images: the encrypted file first, then the row."""
         count = 0

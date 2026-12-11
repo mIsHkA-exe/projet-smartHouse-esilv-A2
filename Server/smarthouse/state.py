@@ -12,24 +12,22 @@ from dataclasses import dataclass, replace
 
 from .contract import Alarm, StateMsg, StatusLight
 
-
 @dataclass(frozen=True)
 class Snapshot:
     """Read-only copy of the shared state at one instant."""
 
     broker_connected: bool = False
-    broker_changed_at: int | None = None     # ms UTC
-    board_online: bool | None = None         # None = no message yet
-    board_changed_at: int | None = None      # ms UTC (retained message: reception time)
+    broker_changed_at: int | None = None
+    board_online: bool | None = None
+    board_changed_at: int | None = None
     alarm: Alarm | None = None
     buzzer: bool = False
     status_light: StatusLight | None = None
     streaming: bool = False
-    restart_detected_at: int | None = None   # last board restart (section 6.7)
-    last_seq: int | None = None              # last measurement seq
-    last_since_ms: int | None = None         # last "depuis" of the durations
-    intrusion_pending_at: int | None = None  # plausible intrusion waiting for an action
-
+    restart_detected_at: int | None = None
+    last_seq: int | None = None
+    last_since_ms: int | None = None
+    intrusion_pending_at: int | None = None
 
 class SharedState:
     """Thread-safe holder of a Snapshot (every change goes through the lock)."""
@@ -46,11 +44,9 @@ class SharedState:
         with self._lock:
             self._snapshot = replace(self._snapshot, **changes)
 
-    # --- broker link ------------------------------------------------------
     def set_broker_connected(self, connected: bool, at: int) -> None:
         self._update(broker_connected=connected, broker_changed_at=at)
 
-    # --- board ----------------------------------------------------------
     def set_board_online(self, online: bool, at: int) -> None:
         with self._lock:
             if self._snapshot.board_online != online:
@@ -84,7 +80,6 @@ class SharedState:
             )
         return restarted
 
-    # --- intrusion notification ------------------------------------------
     def set_intrusion_pending(self, at: int) -> None:
         self._update(intrusion_pending_at=at)
 

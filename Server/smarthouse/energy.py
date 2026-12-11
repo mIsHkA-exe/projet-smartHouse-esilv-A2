@@ -32,7 +32,6 @@ from .storage import Storage
 
 MS_PER_HOUR = 3_600_000
 
-# Elements (dashboard labels are in French, in the dashboard).
 LIGHT_GREEN = "light_green"
 LIGHT_RED = "light_red"
 CAMERA_CAPTURE = "camera_capture"
@@ -41,7 +40,6 @@ WIFI_RX = "wifi_rx"
 BUZZER = "buzzer"
 
 _COUNTERS = ("since_ms", "buzzer_ms", "light_green_ms", "light_red_ms", "camera_ms")
-
 
 @dataclass(frozen=True)
 class Totals:
@@ -54,23 +52,20 @@ class Totals:
     camera_ms: int = 0
     segments: int = 0
 
-
 @dataclass(frozen=True)
 class ElementEnergy:
     name: str
     current_ma: float
-    duration_ms: int       # duration actually lit / running (red: x LIGHT_RED_DUTY)
+    duration_ms: int
     energy_mwh: float
-
 
 @dataclass(frozen=True)
 class EnergyEstimate:
     voltage_v: float
     elements: tuple[ElementEnergy, ...]
-    excluded: tuple[str, ...]   # elements not counted (current unknown, buzzer absent)
+    excluded: tuple[str, ...]
     total_mwh: float
     segments: int
-
 
 def total_durations(rows: Iterable[Mapping]) -> Totals:
     """Sum the last counters of each segment (rows in reception order)."""
@@ -79,7 +74,7 @@ def total_durations(rows: Iterable[Mapping]) -> Totals:
     segments = 0
     for row in rows:
         values = tuple(row[name] for name in _COUNTERS)
-        if last is None or values[0] < last[0]:   # first row, or board restart
+        if last is None or values[0] < last[0]:
             if last is not None:
                 finished = [a + b for a, b in zip(finished, last)]
             segments += 1
@@ -88,17 +83,14 @@ def total_durations(rows: Iterable[Mapping]) -> Totals:
         finished = [a + b for a, b in zip(finished, last)]
     return Totals(*finished, segments=segments)
 
-
 def _energy_mwh(current_ma: float, duration_ms: float) -> float:
-    # V x mA x h = mWh
-    return config.SUPPLY_VOLTAGE_V * current_ma * duration_ms / MS_PER_HOUR
 
+    return config.SUPPLY_VOLTAGE_V * current_ma * duration_ms / MS_PER_HOUR
 
 def _buzzer_current() -> float | None:
     if not config.BUZZER_INSTALLED:
         return None
     return config.CURRENT_BUZZER_MA + (config.CURRENT_L293D_MA or 0.0)
-
 
 def estimate(rows: Iterable[Mapping]) -> EnergyEstimate:
     totals = total_durations(rows)
@@ -122,7 +114,6 @@ def estimate(rows: Iterable[Mapping]) -> EnergyEstimate:
         total_mwh=sum(e.energy_mwh for e in elements),
         segments=totals.segments,
     )
-
 
 def estimate_between(storage: Storage, start: int, end: int) -> EnergyEstimate:
     return estimate(storage.durations_between(start, end))

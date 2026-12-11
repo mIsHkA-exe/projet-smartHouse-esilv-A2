@@ -15,10 +15,9 @@ from smarthouse.storage import Storage
 
 T0 = 1_795_000_000_000
 MIN = 60_000
-USER = "admin-example"          # placeholders only
+USER = "admin-example"
 PASSWORD = "password-example"
 ADDRESS = "172.20.10.5"
-
 
 class AuthenticatorTest(unittest.TestCase):
     @classmethod
@@ -58,13 +57,13 @@ class AuthenticatorTest(unittest.TestCase):
         for i in range(config.LOGIN_MAX_FAILURES):
             self.assertIs(self.fail(T0 + i * MIN), LoginResult.FAILURE)
         last = T0 + 4 * MIN
-        # Even the right password is refused while blocked.
+
         self.assertIs(self.auth.login(USER, PASSWORD, ADDRESS, last + MIN), LoginResult.BLOCKED)
         self.assertEqual(self.results()[-1], "blocked")
-        # Another address is not blocked.
+
         self.assertIs(self.auth.login(USER, PASSWORD, "172.20.10.6", last + MIN),
                       LoginResult.SUCCESS)
-        # Blocked attempts do not extend the block: free 15 min after the 5th failure.
+
         self.assertIs(self.auth.login(USER, PASSWORD, ADDRESS, last + 14 * MIN),
                       LoginResult.BLOCKED)
         self.assertIs(self.auth.login(USER, PASSWORD, ADDRESS, last + 15 * MIN),
@@ -72,14 +71,13 @@ class AuthenticatorTest(unittest.TestCase):
 
     def test_failures_spread_over_more_than_15_min_do_not_block(self):
         for i in range(config.LOGIN_MAX_FAILURES):
-            self.fail(T0 + i * 4 * MIN)          # 5 failures over 16 min
+            self.fail(T0 + i * 4 * MIN)
         self.assertFalse(self.auth.is_blocked(ADDRESS, T0 + 16 * MIN + 1))
 
     def test_four_failures_do_not_block(self):
         for i in range(config.LOGIN_MAX_FAILURES - 1):
             self.fail(T0 + i)
         self.assertIs(self.auth.login(USER, PASSWORD, ADDRESS, T0 + 10), LoginResult.SUCCESS)
-
 
 class SessionTest(unittest.TestCase):
     def test_valid_session(self):
@@ -93,7 +91,7 @@ class SessionTest(unittest.TestCase):
         idle = config.SESSION_IDLE_S * 1000
         self.assertEqual(auth.session_user(session, T0 + idle - 1), USER)
         self.assertIsNone(auth.session_user(session, T0 + idle))
-        auth.touch_session(session, T0 + idle - 1)       # activity resets the delay
+        auth.touch_session(session, T0 + idle - 1)
         self.assertEqual(auth.session_user(session, T0 + idle), USER)
 
     def test_max_duration_even_with_activity(self):
@@ -120,7 +118,6 @@ class SessionTest(unittest.TestCase):
         session = {}
         auth.touch_session(session, T0)
         self.assertEqual(session, {})
-
 
 if __name__ == "__main__":
     unittest.main()

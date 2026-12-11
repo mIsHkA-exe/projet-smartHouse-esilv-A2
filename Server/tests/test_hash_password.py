@@ -11,8 +11,7 @@ from unittest import mock
 
 from smarthouse import hash_password as hp
 
-PASSWORD = "password-example"   # placeholder only
-
+PASSWORD = "password-example"
 
 class HashTest(unittest.TestCase):
     @classmethod
@@ -42,13 +41,12 @@ class HashTest(unittest.TestCase):
         scheme, n, r, p, salt, digest = self.stored.split("$")
         for stored in ("", "hash-example", "scrypt$1$2$3",
                        f"bcrypt${n}${r}${p}${salt}${digest}",
-                       f"scrypt$1000${r}${p}${salt}${digest}",        # n not a power of 2
-                       f"scrypt${2 ** 30}${r}${p}${salt}${digest}",   # n too large
-                       f"scrypt${n}${r}${p}$!!!${digest}",            # bad base64
+                       f"scrypt$1000${r}${p}${salt}${digest}",
+                       f"scrypt${2 ** 30}${r}${p}${salt}${digest}",
+                       f"scrypt${n}${r}${p}$!!!${digest}",
                        f"scrypt${n}${r}${p}${salt}$"):
             with self.subTest(stored=stored):
                 self.assertFalse(hp.verify_password(PASSWORD, stored))
-
 
 class ToolTest(unittest.TestCase):
     def run_tool(self, *answers):
@@ -72,7 +70,6 @@ class ToolTest(unittest.TestCase):
                 code, out, err = self.run_tool(*answers)
                 self.assertEqual((code, out), (1, ""))
                 self.assertNotIn(PASSWORD, err)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,15 +29,12 @@ log = logging.getLogger(__name__)
 LOGIN_PATH = "/login"
 HOME_PATH = "/"
 
-
 def _client_address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
-
 
 def _jpeg_source(jpeg: bytes) -> str:
     """Image shown from memory: no file is ever written in clear."""
     return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
-
 
 def register_pages(services) -> None:
     settings = services.settings
@@ -46,7 +43,6 @@ def register_pages(services) -> None:
     authenticator = Authenticator(storage, settings.dashboard_username,
                                   settings.dashboard_password_hash)
 
-    # --- login --------------------------------------------------------------
     @ui.page(LOGIN_PATH, title="Smart House — connexion")
     def login_page(request: Request):
         session = app.storage.user
@@ -80,7 +76,6 @@ def register_pages(services) -> None:
             password.on("keydown.enter", try_login)
             button = ui.button("Se connecter", on_click=try_login).classes("w-full")
 
-    # --- supervision ---------------------------------------------------------
     @ui.page(HOME_PATH, title="Smart House — supervision")
     def supervision_page(request: Request):
         session = app.storage.user
@@ -90,7 +85,6 @@ def register_pages(services) -> None:
             return RedirectResponse(LOGIN_PATH)
         touch_session(session, now_ms())
         _build_supervision(services, session, user)
-
 
 def _build_supervision(services, session, user: str) -> None:
     storage = services.storage
@@ -110,9 +104,9 @@ def _build_supervision(services, session, user: str) -> None:
         close_session(session)
         ui.navigate.to(LOGIN_PATH)
 
-    page = ui.column().classes("w-full max-w-3xl mx-auto gap-3 p-2")   # one column (phone)
+    page = ui.column().classes("w-full max-w-3xl mx-auto gap-3 p-2")
     with page:
-        # --- status banner (1 s) -----------------------------------------
+
         with ui.row().classes("w-full items-center justify-between"):
             ui.label("Smart House").classes("text-h5")
             with ui.row().classes("items-center"):
@@ -125,7 +119,6 @@ def _build_supervision(services, session, user: str) -> None:
             broker_label = ui.label()
             restart_label = ui.label().classes("text-warning")
 
-        # --- alarm (1 s) --------------------------------------------------
         with ui.card().classes("w-full"):
             ui.label("Alarme").classes("text-subtitle1 text-weight-bold")
             alarm_label = ui.label()
@@ -139,7 +132,6 @@ def _build_supervision(services, session, user: str) -> None:
                         ui.button(view.COMMAND_LABELS[command],
                                   on_click=action(lambda c=command: send(c))).props("dense")
 
-        # --- commands (1 s) ------------------------------------------------
         with ui.card().classes("w-full"):
             ui.label("Commandes").classes("text-subtitle1 text-weight-bold")
             unavailable_label = ui.label().classes("text-negative")
@@ -160,7 +152,6 @@ def _build_supervision(services, session, user: str) -> None:
                           "align": "left"}],
                 rows=[], row_key="id").classes("w-full").props("dense flat")
 
-        # --- current measurements (15 s) -----------------------------------
         with ui.card().classes("w-full"):
             ui.label("Mesures actuelles").classes("text-subtitle1 text-weight-bold")
             temperature_label = ui.label()
@@ -170,7 +161,6 @@ def _build_supervision(services, session, user: str) -> None:
             gas_label = ui.label()
             age_label = ui.label().classes("text-caption")
 
-        # --- charts (15 s) ---------------------------------------------------
         with ui.card().classes("w-full"):
             ui.label("Courbes").classes("text-subtitle1 text-weight-bold")
             ui.toggle(list(view.PERIODS), value="24 h",
@@ -181,12 +171,10 @@ def _build_supervision(services, session, user: str) -> None:
                                                 ("pressure", "Pression", "hPa"),
                                                 ("gas", "Gaz", "kΩ"))}
 
-        # --- alerts (15 s) ---------------------------------------------------
         with ui.card().classes("w-full"):
             ui.label("Alertes de température").classes("text-subtitle1 text-weight-bold")
             alerts_box = ui.column().classes("w-full gap-0")
 
-        # --- images (3 s) -----------------------------------------------------
         with ui.card().classes("w-full"):
             ui.label("Images").classes("text-subtitle1 text-weight-bold")
             live_label = ui.label().classes("text-caption")
@@ -198,12 +186,10 @@ def _build_supervision(services, session, user: str) -> None:
                 dialog_image = ui.image().classes("w-96 max-w-full")
                 ui.button("Fermer", on_click=image_dialog.close)
 
-        # --- events (15 s) ----------------------------------------------------
         with ui.card().classes("w-full"):
             ui.label("Événements d'intrusion").classes("text-subtitle1 text-weight-bold")
             events_box = ui.column().classes("w-full gap-0")
 
-        # --- consumption (60 s) ----------------------------------------------
         with ui.card().classes("w-full"):
             ui.label("Consommation estimée").classes("text-subtitle1 text-weight-bold")
             energy_period_label = ui.label().classes("text-caption")
@@ -211,7 +197,6 @@ def _build_supervision(services, session, user: str) -> None:
             energy_excluded_label = ui.label().classes("text-caption text-grey")
             ui.label(view.ENERGY_NEVER_COUNTED).classes("text-caption text-grey")
 
-        # --- setpoint (on demand) --------------------------------------------
         with ui.card().classes("w-full"):
             ui.label("Consigne de température").classes("text-subtitle1 text-weight-bold")
             with ui.row().classes("items-center"):
@@ -223,7 +208,6 @@ def _build_supervision(services, session, user: str) -> None:
             ui.label(f"Tolérance ± {config.TEMP_TOLERANCE_C:g} °C, hystérésis "
                      f"{config.TEMP_HYSTERESIS_C:g} °C").classes("text-caption text-grey")
 
-    # --- actions -----------------------------------------------------------
     def send(command: Command) -> None:
         try:
             command_id = commands.send(command, user)
@@ -257,10 +241,9 @@ def _build_supervision(services, session, user: str) -> None:
         dialog_image.set_source(_jpeg_source(jpeg))
         image_dialog.open()
 
-    # --- refreshes ------------------------------------------------------------
-    def refresh_fast() -> None:   # every second
+    def refresh_fast() -> None:
         now = now_ms()
-        if session_user(session, now) is None:   # idle or too long: logout
+        if session_user(session, now) is None:
             logout()
             return
         snap = state.snapshot()
@@ -292,7 +275,7 @@ def _build_supervision(services, session, user: str) -> None:
              "status": view.STATUS_LABELS[command_status(row, now)]}
             for row in storage.recent_commands(limit=5)])
 
-    def refresh_measurements() -> None:   # every 15 s
+    def refresh_measurements() -> None:
         now = now_ms()
         row = storage.latest_measurement()
         if row is None:
@@ -334,7 +317,7 @@ def _build_supervision(services, session, user: str) -> None:
                 else:
                     ui.label(text + " — douteux").classes("text-grey")
 
-    def refresh_charts() -> None:   # every 15 s
+    def refresh_charts() -> None:
         end = now_ms()
         start = end - period["ms"]
         series = view.chart_series(storage.measurements_between(start, end), start, end)
@@ -349,7 +332,7 @@ def _build_supervision(services, session, user: str) -> None:
             chart.options.update(options)
             chart.update()
 
-    def refresh_images() -> None:   # every 3 s
+    def refresh_images() -> None:
         snap = state.snapshot()
         live = images.live_image()
         if snap.streaming and live is not None:
@@ -371,7 +354,7 @@ def _build_supervision(services, session, user: str) -> None:
                     ui.button("Voir", on_click=lambda r=row: show_kept_image(r)).props(
                         "flat dense")
 
-    def refresh_energy() -> None:   # every 60 s
+    def refresh_energy() -> None:
         end = now_ms()
         estimate = energy.estimate_between(storage, end - period["ms"], end)
         label = next(k for k, v in view.PERIODS.items() if v == period["ms"])
